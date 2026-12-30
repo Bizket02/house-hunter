@@ -1,0 +1,7 @@
+// store.js: keeps your agency between visits. Pictures go in the browser's own database, everything else is small.
+const mem = new Map(); let db = null; const opening = new Promise(ok => { try { const r = indexedDB.open('househunter', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { db = r.result; ok(); }; r.onerror = r.onblocked = () => ok(); setTimeout(ok, 1500); } catch { ok(); } });
+const tx = (m, f) => new Promise(ok => { if (!db) return ok(undefined); try { const t = db.transaction('kv', m), q = f(t.objectStore('kv')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => ok(undefined); } catch { ok(undefined); } });
+export const put = async (k, v) => { mem.set(k, v); await opening; await tx('readwrite', s => s.put(v, k)); }, get = async k => { if (mem.has(k)) return mem.get(k); await opening; const v = await tx('readonly', s => s.get(k)); if (v !== undefined) mem.set(k, v); return v; }, del = async k => { mem.delete(k); await opening; await tx('readwrite', s => s.delete(k)); };
+export const save = s => { const j = JSON.stringify(s); try { localStorage.setItem('househunter', j); } catch { } put('state', j); };
+export const load = async () => { let a = null; try { a = localStorage.getItem('househunter'); } catch { } if (!a) a = await get('state'); try { return a ? JSON.parse(a) : null; } catch { return null; } };
+export const wipe = async () => { try { localStorage.removeItem('househunter'); } catch { } mem.clear(); await opening; await tx('readwrite', s => s.clear()); };

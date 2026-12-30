@@ -1,0 +1,181 @@
+// rooms.js: every kind of room beyond the everyday ones. A line says what a room is for, how big it wants to be and what may be in it;
+// what really ends up there is decided anew each time, and rooms can also be crossed with each other or built round a collection of anything.
+import { RNG, hash, clamp } from './core.js';
+import { SUBJECT } from './gear.js';
+import { OWN_ROOMS } from './bones.js';
+// key = name; least ideal most width window; where (m house, b below ground, o other buildings); who (leanings); finish; what must be there | what may be there
+const LIST = `
+theater=home theater;14 24 60 3.3 0;mb;lux;velvet;!bigscreen >cinema|speaker*2 popcorn neon recliner recordwall
+snug=snug;8 13 24 2.6 0;m;old;warm;lounge|bookarch hearth chess globe2 plates
+gamer=gaming room;9 15 32 2.8 0;mb;new;dark;desk monitors|arcade*2 beanbag*2 neon recliner foosball cabinet
+arcadehall=arcade;14 24 70 3 0;mb;fun;dark;!arcade*3 pinball|arcade*4 pinball*2 slot jukebox airhockey neon*2 barstool*2 popcorn
+billiards=billiard room;20 28 60 3.9 0;mb;lux;green;!billiard|dartboard bar barstool*3 armchair*2 antlers globe2 cabinet
+pingpongr=table tennis room;20 27 50 3.7 0;mb;fun;plain;!pingpong|bench weights neon plant chalkboard
+bowlingr=bowling alley;24 34 90 2.6 0;b;lux;dark;!bowling bowling|banquette neon arcade jukebox bar shoewall
+casino=card room;18 28 70 3.6 0;mb;lux;velvet;!poker|roulette slot*3 bar barstool*3 backbar curtainwall neon
+barroom=bar;12 22 60 3 0;mb;lux;warm;!backbar bar barstool*4|tableset*2 banquette dartboard jukebox neon winerack plates
+speakeasy=speakeasy;14 24 60 3 0;b;old;velvet;!backbar bar barstool*3|banquette*2 tableset*2 piano2 curtainwall recordwall neon
+pubroom=private pub;16 26 60 3.2 0;b;old;warm;!bar barrel*2 barstool*3|dartboard tableset*3 hearth plates foosball antlers
+wine=wine cellar;8 16 50 2.4 0;b;lux;stone;!winerack*3|tasting barrelrow winerack*3 barrel barstool*2 candelabra
+whiskey=whiskey room;9 15 34 2.7 0;mb;lux;wood;!backbar armchair*2|barrel tasting cabinet antlers globe2 plinth
+distill=distillery;14 24 60 3 0;bo;work;brick;!still barrel*2|vat barrelrow sacks tasting pantry labbench
+brewery=home brewery;14 24 60 3 0;bo;work;tile;!vat*2|vat*2 barrelrow sacks bar barstool*2 pantry chalkboard
+cheese=cheese cave;8 14 34 2.4 0;b;farm;stone;!potshelf*2 butcher|pantry barrel churn sacks potshelf
+pantryroom=walk-in pantry;4.5 8 18 1.9 0;mb;;plain;!pantry*2|pantry*2 sacks winerack smoker barrel
+bakery=bakery;12 20 44 2.9 0;mbo;;tile;!ovenbrick butcher|counter pantry sacks butcher rack icecream
+smokehse=smokery;8 13 28 2.4 0;bo;farm;brick;!smoker*2|butcher pantry rack barrel
+coffee=coffee bar;8 14 30 2.6 0;mo;new;wood;!espresso|tableset*2 barstool*2 bookarch plant chalkboard pantry
+tearoom=tea room;9 15 30 2.7 1;mo;calm;pale;!lowtable|potshelf plant tapestry bench plinth:bonsai
+icecreamr=ice cream parlor;10 16 34 2.8 0;mbo;fun;pink;!icecream tableset|tableset*2 jukebox neon popcorn barstool*2
+breakfast=breakfast room;9 14 26 2.7 1;m;;warm;dining|plates planter bench plant
+banquet=banquet hall;40 70 200 5 0;m;grand;grand;!longTable|hearth tapestry*2 armor*2 throne candelabra*2 cabinet*2
+ballroom=ballroom;45 80 260 6 0;m;grand;grand;piano|curtainwall*2 plinth*2 bench*3 mirrorwall*2 candelabra*2
+throneroom=throne room;28 50 160 4.4 0;mb;grand;grand;!throne|armor*3 tapestry*2 candelabra*2 plinth*2 swords bench
+trophy=trophy room;10 18 44 2.8 0;mb;lux;wood;!cabinetof:trophy|vitrine:trophy plinth:trophy antlers armchair*2 casetable:medal hearth
+armory=armory;9 16 40 2.7 0;mb;old;stone;!armor*2 swords|swords*2 armor*2 cabinetof:helmet workbench chest tapestry
+museum=private museum;22 40 140 3.6 0;mb;lux;white;!plinth*2 vitrine|plinth*4 vitrine*2 skeleton fossilwall casetable bench maskwall
+fossils=fossil hall;24 40 120 3.8 0;mb;lux;white;!skeleton|vitrine:fossil plinth:skull*2 fossilwall cabinetof:fossil bench
+sculptures=sculpture gallery;18 32 110 3.4 0;m;lux;white;!plinth:bust*3|plinth*4 bench art*3
+maproom=map room;11 18 40 3 0;mb;old;wood;!maptable|globe2 shelves*2 cabinetof:globe armchair art*2 candelabra
+observ=stargazing room;10 18 44 2.8 1;m;calm;dark;!telescope|orrery globe2 desk shelves daybed
+orreryr=planetarium;14 26 70 3.4 0;mb;lux;night;!orrery|recliner*3 globe2 telescope shelves
+writing=writer’s room;7 12 24 2.4 1;mo;;warm;desk|shelves*2 armchair corkboard hearth cot
+twostorylib=grand library;22 40 140 3.6 0;m;lux;wood;!ladderlib*3|ladderlib*3 lounge globe2 bookarch desk hearth
+readnook=reading room;8 13 26 2.6 1;m;calm;warm;!bookarch armchair|daybed shelves*2 swing plant floorLamp
+classroom=schoolroom;14 24 60 3.2 1;mo;old;plain;!chalkboard >schooldesk|globe2 shelves cabinetof:book skeleton
+meeting=meeting room;14 22 50 3.2 0;mbo;new;plain;dining|monitors chalkboard plant cabinet
+homeoffice=home office;8 13 28 2.6 1;mo;new;plain;desk monitors|desk shelves armchair plant corkboard
+callroom=trading room;12 20 44 3 0;mb;new;dark;!console2 monitors*2|desk*2 server armchair neon
+control=control room;12 22 60 3 0;b;odd;metal;!console2|console2 monitors*2 server*3 maptable
+serverroom=server room;8 14 40 2.3 0;b;new;metal;!server*3|server*5 desk monitors
+lab=laboratory;12 22 60 3 0;mbo;odd;tile;!labbench|labbench*2 incubator server cabinetof chalkboard monitors
+madlab=mad scientist’s lab;14 26 70 3.2 0;b;odd;stone;!labbench incubator|teleport console2 gearwork cage orrery cauldron skeleton
+teleportr=teleporter room;9 16 40 3 0;b;odd;metal;!teleport|console2 teleport monitors server
+robotics=robotics workshop;12 20 48 3 0;mbo;new;concrete;!solder printer3d|cabinetof:robot workbench toolchest monitors gokart
+workshop=workshop;12 22 70 3 0;bo;work;concrete;!workbench|toolchest*2 tablesaw lathe workbench rack toolrack
+woodshop=woodworking shop;14 26 80 3.2 0;bo;work;wood;!tablesaw workbench|lathe toolchest rack workbench toolrack sacks
+metalshop=forge;14 24 60 3.2 0;bo;work;brick;!forge anvil|workbench toolrack barrel swords cabinetof:helmet lathe
+clockshop=clockmaker’s room;8 14 30 2.6 0;mbo;old;wood;!clockwall workbench|clockwall cabinetof:clock gearwork desk
+instrumentmk=instrument maker’s room;9 15 32 2.7 0;mbo;old;wood;!workbench guitarwall|harp guitar piano2 toolchest shelves
+painting=art studio;10 18 48 2.9 1;mo;calm;white;!easel*2|easel*2 cabinet potshelf daybed art*3 floorLamp table
+sculptst=sculptor’s studio;12 20 60 3 0;mbo;calm;concrete;!plinth:bust pottery|plinth*2 workbench kiln potshelf sacks
+potteryr=pottery studio;10 18 44 2.8 0;mbo;calm;brick;!pottery kiln|pottery potshelf*2 workbench sacks
+weaving=weaving room;11 18 40 3 0;mo;old;warm;!loom|fabricwall sewing dryingrack sacks tapestry
+sewingr=sewing room;8 13 28 2.6 1;m;;plain;!sewing mannequin|fabricwall mannequin cabinet table clothesrail
+tailor=tailor’s workshop;11 18 40 2.9 0;mo;old;wood;!mannequin*2 sewing|fabricwall*2 clothesrail counter mirrorwall
+photo=photo studio;14 24 60 3.4 0;mbo;new;white;!photoset|spotlight*2 cabinetof:camera desk clothesrail art*3
+darkroom=darkroom;6 9 18 2.2 0;b;old;red;!laundrysink labbench|cabinetof:camera dryingrack shelves
+printshop=print shop;12 20 48 3 0;bo;work;concrete;!printpress|workbench cabinet dryingrack art*4 rack
+radioroom=radio room;7 12 26 2.4 0;mb;old;wood;!mixing mic|cabinetof:radio desk recordwall armchair
+recording=recording studio;12 20 48 3 0;mb;new;dark;!mixing speaker*2|mic drums guitar amp guitarwall recordwall sofa piano2
+band=music room;13 22 60 3.1 0;mbo;fun;dark;!drums amp*2|guitar*2 mic guitarwall piano2 recordwall neon sofa
+organroom=organ room;14 26 90 3.4 0;m;grand;grand;!organ >pew|candelabra*2 tapestry harp
+harproom=music salon;14 22 60 3.2 1;m;lux;grand;!harp piano|armchair*2 mic candelabra art*2 bench
+djroom=dance club;18 34 100 3.8 0;b;fun;dark;!turntables dancefloor|speaker*2 neon*2 bar banquette discoball
+disco=disco;18 32 90 3.6 0;b;fun;dark;!discoball|turntables speaker*2 banquette bar neon*2 jukebox
+stageroom=private stage;22 40 120 4 0;mb;lux;velvet;!stage >pew|curtainwall*2 spotlight*2 piano2 mic
+dance=dance studio;18 32 90 3.6 0;mbo;calm;palefloor;!mirrorwall*2 barre|barre speaker bench piano2 mirrorwall
+gymn=gym;12 22 70 3 0;mbo;fit;rubber;!treadmill weights|benchpress punchbag spinbike*2 treadmill mirrorwall yogamat bench
+boxing=boxing gym;26 36 90 4.4 0;bo;work;concrete;!ring|punchbag*2 weights bench neon
+climbing=climbing room;12 20 60 3 0;bo;fun;concrete;!climbwall*2|climbwall*2 yogamat*2 bench
+yoga=yoga room;11 20 50 3 1;mo;calm;palefloor;!yogamat*3|yogamat*2 plant*2 mirrorwall plinth:bonsai fountain
+meditate=meditation room;7 13 34 2.5 0;mbo;calm;pale;!ottoman fountain|yogamat planter candelabra plinth:bonsai tapestry
+sauna=sauna;5 8 18 2.3 0;mbo;calm;sauna;!saunabench saunastove|saunabench towels
+spa=spa room;14 26 70 3.2 0;mbo;lux;tile;!hottub|massage loungerow*2 towels planter coldplunge
+massager=massage room;7 11 24 2.4 0;mb;calm;pale;!massage|towels candelabra planter cabinet
+hottubr=hot tub room;11 18 44 3.1 0;mbo;lux;stone;!hottub|loungerow towels planter*2 bar
+poolroom=indoor pool;36 64 190 4.7 0;mbo;lux;tile;loungerow|loungerow*4 towels planter*2 bench tableset indoortree
+plunge=cold plunge room;7 12 28 2.5 0;mbo;calm;stone;!coldplunge|bench towels saunabench
+salon=beauty salon;9 15 34 2.7 0;m;;pink;!salonchair*2 vanity|vanity mirrorwall plant towels
+barber=barber shop;9 15 34 2.7 0;mbo;old;checker;!salonchair*2|mirrorwall vanity bench cabinetof:radio cabinet
+dressing=dressing room;7 13 34 2.4 0;m;lux;white;!clothesrail*2 shoewall|vanity clothesrail*2 ottoman mirrorwall wardrobe
+shoes=shoe closet;4.5 8 20 1.9 0;m;lux;white;!shoewall*2|shoewall*2 ottoman mirrorwall
+costume=costume room;8 14 34 2.5 0;mb;fun;velvet;!clothesrail*2 mannequin|cabinetof:hat maskwall mannequin mirrorwall chest
+nursery=nursery;8 12 24 2.6 1;m;;pink;!crib|rocker toybox teddy armchair cabinet dollhouse
+playroom=playroom;10 17 44 2.8 1;mbo;fun;play;!toybox dollhouse|teddy*2 beanbag*2 rocker chalkboard easel cabinetof:robot toybox
+toyroom=toy museum;12 20 60 2.9 0;mb;fun;play;!cabinetof:robot vitrine:doll|dollhouse*2 rocker*2 teddy*2 cabinetof:car toybox
+bunkroom=bunk room;9 15 40 2.7 0;mbo;;wood;!bunk*2|bunk*3 chest rack bench
+dorm=dormitory;14 26 80 3 0;bo;old;plain;!cot*4|cot*4 chest*2 rack bench
+hammockr=hammock room;9 15 34 2.9 1;mo;calm;pale;!hammock|hammock swing planter*2 plant*2 daybed
+jungle=indoor jungle;12 24 90 3 0;mo;calm;stone;!indoortree planter*3|indoortree*2 planter*3 swing terrarium*2 fountain bench
+conserv=conservatory;12 22 80 3 1;mo;lux;tile;!planter*2|indoortree tableset planter*2 swing fountain potting
+growroom=indoor farm;10 18 60 2.7 0;bo;new;white;!hydro*3|hydro*4 potting labbench
+pottingr=potting room;6 11 26 2.3 0;mo;farm;brick;!potting|planter*2 toolrack sacks pantry
+reptile=reptile house;9 16 44 2.7 0;mbo;odd;stone;!terrarium*3|terrarium*3 indoortree bench
+aquar=aquarium room;10 18 60 2.8 0;mb;lux;night;!aquarium*3|aquarium*4 daybed ottoman bench
+aviary=aviary;11 20 60 3 1;mo;calm;stone;!cage*2 indoortree|cage*2 planter*2 bench fountain cabinetof:bird
+butterfly=butterfly house;11 20 60 3 1;mo;calm;stone;!planter*3 indoortree|fossilwall*2 fountain bench planter*2
+garage=garage;20 34 90 3.4 0;bo;;concrete;!car|car*2 motorbike bicycle toolchest*2 workbench rack
+cargallery=car gallery;40 90 400 5 0;bo;lux;gallery;!classiccar*2|car*4 racecar*2 motorbike*2 neon*2 toolchest banquette
+motorshop=motorcycle garage;14 24 60 3.2 0;bo;work;concrete;!motorbike*2|motorbike*2 toolchest workbench neon bar
+raceshop=race team garage;34 60 200 4.6 0;bo;fun;gallery;!racecar|gokart*2 toolchest*2 workbench monitors neon rack
+bikeshop=bike workshop;8 14 34 2.6 0;bo;;concrete;!bicycle*2 workbench|bicycle*3 toolrack toolchest
+boatroom=boat house;18 34 120 3.4 0;o;;wood;!boat|canoe surf fishing barrel rack chest
+surfroom=surf room;8 14 34 2.5 0;mbo;fun;wood;!surf*2|surf canoe bench hammock neon
+skiroom=ski room;6 11 28 2.3 0;mbo;;wood;!skis*2|skis bench rack hearth
+gearroom=mudroom;5 9 20 2.1 0;mbo;;tile;!rack|bench skis fishing cabinet laundrysink
+fishroom=fishing room;7 12 28 2.4 0;mbo;old;wood;!fishing*2|canoe chest workbench antlers
+hunting=hunting room;10 17 40 2.8 0;mb;old;wood;!antlers*2 armchair*2|hearth chest cabinet globe2 antlers*2
+laundry=laundry room;4.5 8 18 2 0;mbo;;tile;!washer*2|laundrysink dryingrack cabinet pantry
+boilerr=boiler room;5 10 34 2.2 0;b;old;brick;!boiler|watertank generator toolrack rack
+storeroom=storeroom;4 9 40 1.9 0;bo;;concrete;!supplies|supplies*3 chest barrel sacks
+bunkerlive=shelter;14 26 80 3 0;b;odd;metal;!cot*2 supplies*2|console2 watertank generator table cabinetof:radio bunk
+bunkerfood=survival store;7 14 50 2.3 0;b;odd;concrete;!supplies*3|supplies*4 watertank sacks
+hydrob=water plant;8 14 40 2.6 0;b;odd;metal;!watertank*2|boiler generator console2
+powerroom=power room;8 14 44 2.6 0;b;odd;metal;!generator|generator server console2 boiler
+vault=vault;6 13 50 2.4 0;b;lux;metal;!safe goldbars|safe*2 goldbars*2 chest casetable:coin cabinetof:coin
+treasure=treasure chamber;8 16 60 2.6 0;b;odd;stone;!hoard chest*2|hoard chest*2 throne armor candelabra*2 plinth*2
+crypt=crypt;9 18 60 2.7 0;b;old;stone;!sarcophagus|sarcophagus coffin candelabra*2 altar
+vampire=vampire’s lair;10 18 50 2.8 0;b;odd;velvet;!coffin|coffin candelabra*2 throne organ tapestry
+dungeon=dungeon;8 16 50 2.6 0;b;old;stone;!cage stocks|cage chest barrel swords armor
+chapel=chapel;16 32 140 3.2 0;mbo;old;stone;!altar >pew|candelabra*2 tapestry organ
+ritualr=ritual chamber;13 22 60 3.3 0;b;odd;stone;!ritual|candelabra*3 altar maskwall tapestry
+witch=witch’s kitchen;9 16 40 2.8 0;mbo;odd;stone;!cauldron|pantry shelves cabinetof:skull hearth butcher candelabra
+fortune=fortune teller’s room;7 12 28 2.6 0;mbo;odd;velvet;!crystalball|curtainwall armchair*2 candelabra cabinetof:crystal tapestry
+alchemy=alchemist’s room;9 16 40 2.8 0;mb;odd;stone;!still labbench|shelves cabinetof orrery cauldron globe2 candelabra
+detective=detective’s office;8 13 28 2.6 1;m;old;wood;desk corkboard|cabinet armchair corkboard safe shelves
+spyroom=spy room;8 14 34 2.6 0;b;odd;dark;!monitors corkboard|console2 safe periscope desk monitors
+captain=captain’s cabin;9 15 34 2.7 1;m;odd;ship;!wheelhelm|shipbunk maptable chest cabinetof:ship plinth:gun desk
+steampunk=clockwork room;10 18 48 2.8 0;mb;odd;brick;!gearwork*2|orrery gearwork boiler cabinetof:clock armchair
+spacedeck=command deck;12 24 70 3.2 0;mb;odd;metal;!console2 recliner*2|console2 teleport monitors*2 server
+shopfloor=shop;14 26 80 3 0;mo;;wood;!counter|cabinetof*3 casetable vitrine mannequin plinth
+bookshop=bookshop;14 26 80 3 0;mo;calm;wood;!ladderlib*2 counter|shelves*4 armchair bookarch casetable:book
+antique=antiques room;12 22 70 3 0;mo;old;wood;!vitrine cabinetof|clockwall chest globe2 armor plates casetable throne
+stables=stable;22 44 220 3.6 0;o;farm;barn;!stall*2|stall*4 tack haybale*2 trough toolrack
+barnfloor=barn;26 60 320 4 0;o;farm;barn;!haybale*3|haybale*4 tractor cart toolrack trough sacks barrel stall
+dairy=milking parlor;14 28 100 3.2 0;o;farm;tile;!milking*2|milking*3 churn*3 vat trough
+coop=chicken house;5 11 40 2.2 0;o;farm;barn;!nestbox|nestbox*2 haybale trough sacks
+apiary=honey house;7 13 40 2.5 0;o;farm;wood;!beehive*2|beehive*2 potshelf vat workbench
+tractorshed=tractor shed;24 46 200 3.8 0;o;farm;concrete;!tractor|tractor cart workbench toolrack barrel sacks
+tackroom=tack room;6 11 30 2.3 0;o;farm;wood;!tack*2|tack chest bench rack
+granaryr=grain store;8 18 80 2.6 0;o;farm;barn;!sacks*3|sacks*4 barrel scale toolrack
+farmshopr=farm shop;12 24 70 3 0;o;farm;wood;!counter pantry|pantry*2 sacks potshelf butcher cabinetof scale
+gardenshed=garden shed;4.5 9 24 2 0;o;;wood;!toolrack|toolrack potting sacks workbench bicycle
+poolhouse=pool house;9 18 60 2.8 0;o;lux;pale;!loungerow*2|bar towels barstool*2 loungerow lounge
+ticket=old ticket office;8 14 34 2.6 0;o;old;wood;!counter|bench clockwall shelves safe
+watchroom=lookout;5 10 26 2.2 1;mo;calm;wood;!telescope|desk armchair maptable bench
+`;
+const LEAN = { lux: t => .3 + t.lux * 1.6, new: t => .3 + t.era * 1.5, old: t => 1.7 - t.era * 1.5, work: t => .4 + t.rust * 1.2, farm: t => .5 + t.rust, fun: () => 1, odd: () => .35, calm: () => 1, grand: t => t.lux > .6 && t.era < .7 ? t.lux * 1.4 : .05, '': () => 1 };
+export const ROOMS = {};
+for (const l of (LIST.trim() + '\n' + OWN_ROOMS.trim()).split('\n')) { const [k, rest] = [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)], [lab, dim, at, who, fin, items] = rest.split(';'), [lo, id, hi, w, win] = dim.split(' ').map(Number), [must, may] = items.split('|'); ROOMS[k] = { k, lab, lo, id, hi, w, win, at, who, fin, must: must.split(' ').filter(Boolean), may: (may || '').split(' ').filter(Boolean) }; }
+// rooms that exist to hold one thing in quantity
+ROOMS.collection = { k: 'collection', lab: 'collection room', lo: 7, id: 14, hi: 60, w: 2.4, win: 0, at: 'mbo', who: '', fin: 'white', must: ['!cabinetof:$'], may: ['vitrine:$', 'plinth:$*2', 'casetable:$', 'cabinetof:$*2', 'armchair', 'bench'] };
+export const isRoom = k => !!ROOMS[k];
+// ways of using the space under a house, and what the buildings around it are for: a main room and the rooms that may go with it
+export const BELOW = {
+  cellar: { w: t => 2.2 - t.era * 1.6, lab: 'cellar', open: ['storeroom', 'wine', 'workshop', 'barroom', 'collection'], rooms: ['wine', 'boilerr', 'laundry', 'pantryroom', 'cheese', 'storeroom', 'workshop', 'distill', 'crypt', 'gearroom', 'smokehse', 'darkroom', 'bath'], fin: 'stone' },
+  leisure: { w: t => .5 + t.lux * 1.8, lab: 'leisure floor', open: ['barroom', 'billiards', 'arcadehall', 'casino', 'djroom', 'disco', 'pingpongr', 'lounge', 'pubroom', 'collection', 'cargallery', 'poolroom'], rooms: ['theater', 'gymn', 'sauna', 'spa', 'wine', 'bowlingr', 'arcadehall', 'recording', 'band', 'whiskey', 'hottubr', 'gamer', 'casino', 'speakeasy', 'plunge', 'massager', 'collection', 'bath', 'bath', 'aquar'] },
+  wellness: { w: t => .2 + t.lux * .8, lab: 'spa floor', open: ['spa', 'hottubr', 'yoga', 'poolroom', 'poolroom'], rooms: ['sauna', 'massager', 'plunge', 'gymn', 'meditate', 'bath', 'bath', 'dressing', 'salon'] },
+  works: { w: t => .4 + t.rust * .8, lab: 'workshops', open: ['workshop', 'woodshop', 'metalshop', 'robotics', 'motorshop', 'garage', 'printshop', 'potteryr'], rooms: ['storeroom', 'darkroom', 'printshop', 'lab', 'clockshop', 'instrumentmk', 'potteryr', 'metalshop', 'distill', 'brewery', 'laundry', 'boilerr', 'bath', 'bikeshop'] },
+  bunker: { w: t => .3 + t.era * .5, lab: 'bunker', open: ['bunkerlive', 'control', 'storeroom'], rooms: ['bunkerfood', 'powerroom', 'hydrob', 'control', 'growroom', 'bunkroom', 'serverroom', 'vault', 'lab', 'bath', 'armory', 'radioroom'], fin: 'metal' },
+  secret: { w: () => .45, lab: 'secret level', open: ['collection', 'control', 'treasure', 'speakeasy', 'ritualr', 'madlab', 'lounge'], rooms: ['vault', 'spyroom', 'treasure', 'madlab', 'teleportr', 'alchemy', 'vampire', 'maproom', 'armory', 'collection', 'control', 'orreryr', 'bath'] },
+  crypt: { w: t => t.era < .4 ? .8 : .05, lab: 'undercroft', open: ['crypt', 'chapel', 'treasure', 'dungeon', 'wine'], rooms: ['crypt', 'dungeon', 'armory', 'treasure', 'wine', 'alchemy', 'ritualr', 'storeroom'], fin: 'stone' },
+  gallery: { w: t => .2 + t.lux * .7, lab: 'gallery level', open: ['museum', 'cargallery', 'sculptures', 'aquar', 'fossils'], rooms: ['collection', 'collection', 'fossils', 'vault', 'theater', 'twostorylib', 'bath', 'storeroom'] },
+  studio: { w: t => .5 + t.era * .3, lab: 'studio floor', open: ['band', 'photo', 'dance', 'gamer', 'painting', 'stageroom'], rooms: ['recording', 'darkroom', 'radioroom', 'costume', 'bath', 'storeroom', 'gymn', 'theater', 'robotics'] },
+  suite: { w: t => .6, lab: 'lower suite', open: ['lounge', 'playroom', 'barroom'], rooms: ['bed', 'bath', 'bed', 'gymn', 'laundry', 'bunkroom', 'theater', 'storeroom'] }
+};
+export const pickW = (r, L) => { const s = L.reduce((a, b) => a + b[1], 0); let u = r.n() * s; for (const [k, w] of L) if ((u -= w) <= 0) return k; return L[L.length - 1][0]; };
+// which special rooms could be in this house; each home draws its own short list and no two draw alike
+export function poolFor(P, where, n) { const r = RNG(hash(P.seed + 'pool' + where)), t = P.t, out = []; let L = Object.values(ROOMS).filter(q => q.at.includes(where)).map(q => [q.k, (LEAN[q.who] || LEAN[''])(t) * (q.k === 'collection' ? 5 : 1) + (q.who === 'odd' && P.idea ? .5 : 0)]); while (out.length < n && L.length) { const k = pickW(r, L); out.push(k); L = L.filter(q => q[0] !== k || k === 'collection' && r.c(.4)); } return out; }
+// settles what a special room really is: its subject, a second use when there is space for one, and the name an agent would give it
+export function settle(P, R, r) { const q = ROOMS[R.type]; if (!q) return; R.fam = q.who; let lab = q.lab; if (R.type === 'collection') { R.subj = r.pick(Object.keys(SUBJECT)); lab = SUBJECT[R.subj] + ' collection'; } else if (q.at !== 's' && P.idea && R.A > q.id * 1.6 && R.A > 30 && r.c(.12)) { const o = Object.values(ROOMS).filter(e => e.k !== q.k && e.k !== 'collection' && e.at.split('').some(c => q.at.includes(c)) && e.lo < R.A * .5 && !/garage|stable|barn|stall|coffin|crypt|cot|dorm/.test(e.k + e.lab) && (e.who === q.who || r.c(.04)) && e.fin !== 'sauna'); if (o.length) { const e = r.pick(o); R.also = e.k; lab = q.lab + ' and ' + e.lab; } } R.lab = lab; }
